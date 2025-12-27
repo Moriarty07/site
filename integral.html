@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>📘 Калькулятор похідних і інтегралів</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #f3e5f5, #e1bee7);
+      text-align: center;
+      padding: 36px;
+    }
+    h2 { color: #6a1b9a; }
+    .box {
+      background: white; padding: 20px; border-radius: 12px;
+      display: inline-block; min-width: 420px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    input {
+      padding: 8px; border-radius: 6px; border: 1px solid #ccc; width: 260px;
+    }
+    button {
+      margin: 8px; padding: 10px 20px; border: none; border-radius: 8px;
+      background: linear-gradient(135deg, #8e24aa, #ab47bc); color: white; font-weight: bold; cursor: pointer;
+    }
+    button:hover { transform: scale(1.05); }
+    #result { margin-top: 15px; font-weight: bold; white-space: pre-line; }
+    canvas { margin-top: 20px; background: white; border: 2px solid #6a1b9a; border-radius: 8px; }
+    .hint { color: #6a1b9a; margin-top: 8px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h2>📘 Калькулятор похідних і інтегралів</h2>
+
+  <div class="box">
+    <label>Функція f(x): <input type="text" id="func" value="x^2"></label><br>
+    <label>Межі інтеграла: <input type="number" id="a" value="0"> до <input type="number" id="b" value="2"></label><br>
+    <button onclick="calculate()">Обчислити</button>
+  </div>
+
+  <div id="result"></div>
+  <div class="hint"></div>
+
+  <canvas id="chart" width="800" height="400"></canvas>
+
+  <script>
+    let chart;
+
+    function calculate() {
+      const expr = document.getElementById("func").value.trim();
+      const a = parseFloat(document.getElementById("a").value);
+      const b = parseFloat(document.getElementById("b").value);
+
+      try {
+        // Компільований вираз для f(x)
+        const fNode = math.parse(expr);
+        const f = fNode.compile();
+
+        // Символічна похідна (рядок) і її компіляція
+        const derivativeStr = math.derivative(expr, 'x').toString();
+        const fDer = math.compile(derivativeStr);
+
+        // Чисельний визначений інтеграл (метод Сімпсона)
+        const definiteIntegral = simpsonIntegral(x => f.evaluate({x}), a, b, 400);
+
+        let text = `Функція: f(x) = ${expr}\n`;
+        text += `Похідна: f'(x) = ${derivativeStr}\n`;
+        text += `Визначений інтеграл ∫[${a}, ${b}] f(x) dx ≈ ${fmt(definiteIntegral)}\n`;
+
+        document.getElementById("result").innerText = text;
+
+        // Побудова графіка і зафарбування площі під кривою
+        plotFunction(f, fDer, a, b);
+      } catch (err) {
+        document.getElementById("result").innerText = "Помилка: " + err.message;
+      }
+    }
+
+    // Метод Сімпсона для визначеного інтеграла
+    function simpsonIntegral(f, a, b, n = 200) {
+      if (n % 2 !== 0) n++; // парна кількість інтервалів
+      const h = (b - a) / n;
+      let sum = f(a) + f(b);
+      for (let i = 1; i < n; i++) {
+        const x = a + i * h;
+        sum += (i % 2 === 0 ? 2 : 4) * f(x);
+      }
+      return sum * h / 3;
+    }
+
+    function plotFunction(f, fDer, a, b) {
+      const x_vals = [];
+      const y_vals = [];
+      const y_der = [];
+      for (let x = -10; x <= 10; x += 0.2) {
+        x_vals.push(x);
+        y_vals.push(safeEval(f, x));
+        y_der.push(safeEval(fDer, x));
+      }
+
+      const ctx = document.getElementById("chart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: x_vals,
+          datasets: [
+            { label: 'f(x)', data: y_vals, borderColor: '#e53935', fill: false, pointRadius: 0 },
+            { label: "f'(x)", data: y_der, borderColor: '#1e88e5', fill: false, pointRadius: 0 }
+          ]
+        },
+        options: {
+          responsive: false,
+          plugins: { legend: { position: 'top' } },
+          scales: {
+            x: { title: { display: true, text: 'x' } },
+            y: { title: { display: true, text: 'Значення' } }
+          },
+          animation: false
+        }
+      });
+
+      // Зафарбувати площу між a та b під кривою f(x)
+      shadeAreaUnderCurve(a, b, f);
+    }
+
+    function shadeAreaUnderCurve(a, b, f) {
+      const ctx = chart.ctx;
+      const scaleX = chart.scales.x;
+      const scaleY = chart.scales.y;
+
+      const steps = 300;
+      const h = (b - a) / steps;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(142,36,170,0.25)";
+      ctx.beginPath();
+
+      // Початкова точка на осі X при x=a (y=0)
+      ctx.moveTo(scaleX.getPixelForValue(a), scaleY.getPixelForValue(0));
+
+      // Обхід по кривій f(x) від a до b
+      for (let i = 0; i <= steps; i++) {
+        const x = a + i * h;
+        const y = safeEval(f, x);
+        ctx.lineTo(scaleX.getPixelForValue(x), scaleY.getPixelForValue(y));
+      }
+
+      // Замкнути контур назад до осі X при x=b
+      ctx.lineTo(scaleX.getPixelForValue(b), scaleY.getPixelForValue(0));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function safeEval(compiled, x) {
+      try { return compiled.evaluate({x}); }
+      catch { return NaN; }
+    }
+
+    function fmt(x) {
+      if (!isFinite(x)) return String(x);
+      const ax = Math.abs(x);
+      return (ax !== 0 && (ax < 1e-3 || ax > 1e6)) ? x.toExponential(6) : x.toFixed(6);
+    }
+
+    // Початковий рендер
+    calculate();
+  </script>
+</body>
+</html>

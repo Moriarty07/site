@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Квадратне рівняння</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #e3f2fd, #bbdefb);
+      text-align: center;
+      padding: 40px;
+    }
+    h2 {
+      color: #0d47a1;
+      text-shadow: 1px 1px 2px #aaa;
+    }
+    .box {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      display: inline-block;
+      min-width: 340px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .row { margin: 10px 0; }
+    input {
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      width: 80px;
+      text-align: center;
+    }
+    button {
+      margin: 10px;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #1e88e5, #42a5f5);
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    #result, #explanation {
+      margin-top: 20px;
+      font-weight: bold;
+      opacity: 0;
+      transition: opacity 0.8s ease-in-out;
+    }
+    #result.show, #explanation.show { opacity: 1; }
+    .formula {
+      font-family: 'Courier New', monospace;
+      background: #e3f2fd;
+      padding: 8px;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+    canvas {
+      margin-top: 20px;
+      background: white;
+      border: 2px solid #0d47a1;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h2>Розв'язання квадратного рівняння</h2>
+  <div class="box">
+    <div class="row">
+      <label>a: <input type="number" id="a" value="1"></label>
+      <label>b: <input type="number" id="b" value="2"></label>
+      <label>c: <input type="number" id="c" value="1"></label>
+    </div>
+    <button onclick="solve()">Обчислити</button>
+    <button onclick="showExplanation()">📘 Пояснення</button>
+    <div id="result"></div>
+    <div id="explanation"></div>
+  </div>
+
+  <canvas id="chart" width="600" height="400"></canvas>
+
+  <script>
+    let chart;
+
+    function solve() {
+      const a = parseFloat(document.getElementById("a").value);
+      const b = parseFloat(document.getElementById("b").value);
+      const c = parseFloat(document.getElementById("c").value);
+      const D = b*b - 4*a*c;
+      let html = `<div class="formula">D = b² - 4ac = ${D}</div>`;
+
+      if (D > 0) {
+        const x1 = (-b + Math.sqrt(D)) / (2*a);
+        const x2 = (-b - Math.sqrt(D)) / (2*a);
+        html += `<div class="formula">x₁ = ${x1.toFixed(4)}, x₂ = ${x2.toFixed(4)}</div>`;
+      } else if (D === 0) {
+        const x = -b / (2*a);
+        html += `<div class="formula">x = ${x.toFixed(4)}</div>`;
+      } else {
+        html += `<div class="formula">Немає дійсних коренів</div>`;
+      }
+
+      // Формули Вієтта
+      const sum = (-b / a).toFixed(4);
+      const prod = (c / a).toFixed(4);
+      html += `<div class="formula">x₁ + x₂ = -b/a = ${sum}</div>`;
+      html += `<div class="formula">x₁·x₂ = c/a = ${prod}</div>`;
+
+      const result = document.getElementById("result");
+      result.innerHTML = html;
+      result.classList.add("show");
+
+      plotGraph(a, b, c);
+    }
+
+    function plotGraph(a, b, c) {
+      const x_vals = [], y_vals = [];
+      for (let x = -10; x <= 10; x += 0.1) {
+        x_vals.push(x.toFixed(1));
+        y_vals.push(a*x*x + b*x + c);
+      }
+      const ctx = document.getElementById("chart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: x_vals,
+          datasets: [{
+            label: `y = ${a}x² + ${b}x + ${c}`,
+            data: y_vals,
+            borderColor: '#1e88e5',
+            fill: false
+          }]
+        },
+        options: {
+          responsive: false,
+          scales: {
+            x: { title: { display: true, text: 'x' } },
+            y: { title: { display: true, text: 'y' } }
+          }
+        }
+      });
+    }
+
+    function showExplanation() {
+      const text = "📘 Теорія:\n\n" +
+        "Дискримінант D = b² - 4ac визначає кількість коренів квадратного рівняння.\n" +
+        "• Якщо D > 0 → два різних корені.\n" +
+        "• Якщо D = 0 → один корінь.\n" +
+        "• Якщо D < 0 → немає дійсних коренів.\n\n" +
+        "Формули Вієтта:\n" +
+        "x₁ + x₂ = -b/a\n" +
+        "x₁·x₂ = c/a\n\n" +
+        "Ці співвідношення дозволяють швидко перевіряти правильність коренів.";
+      const expl = document.getElementById("explanation");
+      expl.innerText = text;
+      expl.classList.add("show");
+    }
+  </script>
+</body>
+</html>

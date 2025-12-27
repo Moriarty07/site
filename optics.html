@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>🔍 Оптика — Формула лінзи та побудова</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+      text-align: center;
+      padding: 36px;
+    }
+    h2 { color: #1b5e20; text-shadow: 1px 1px 2px #aaa; }
+    .box {
+      background: white; padding: 20px; border-radius: 12px;
+      display: inline-block; min-width: 380px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); text-align: left;
+    }
+    .row { margin: 10px 0; }
+    input, select {
+      padding: 8px; border-radius: 6px; border: 1px solid #ccc; width: 140px; text-align: center; margin-left: 6px;
+    }
+    label { font-weight: 600; color: #1b5e20; margin-right: 8px; }
+    button {
+      margin: 8px 6px 0 0; padding: 10px 20px; border: none; border-radius: 8px;
+      background: linear-gradient(135deg, #2e7d32, #43a047); color: white; font-weight: bold; cursor: pointer; transition: 0.3s;
+    }
+    button:hover { transform: scale(1.05); box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+    .secondary { background: linear-gradient(135deg, #1b5e20, #2e7d32); }
+    .danger { background: linear-gradient(135deg, #c62828, #e53935); }
+    #result, #explanation {
+      margin-top: 15px; font-weight: bold; white-space: pre-line; opacity: 0; transition: opacity 0.6s ease-in-out;
+    }
+    #result.show, #explanation.show { opacity: 1; }
+    .formula {
+      font-family: 'Courier New', monospace; background: #e8f5e9; padding: 8px; border-radius: 6px; margin-top: 10px;
+    }
+    canvas {
+      margin-top: 20px; background: white; border: 2px solid #1b5e20; border-radius: 8px;
+    }
+    .hint { font-size: 12px; color: #2e7d32; margin-top: 8px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <h2>Формула лінзи та побудова зображення</h2>
+
+  <div class="box">
+    <div class="row controls">
+      <label>Тип лінзи:
+        <select id="lensType">
+          <option value="converging">Збірна (f > 0)</option>
+          <option value="diverging">Розсіювальна (f < 0)</option>
+        </select>
+      </label>
+      <label>f (фокусна відстань):
+        <input type="number" id="f" value="5" step="any">
+      </label>
+      <label>dₒ (відстань до предмета):
+        <input type="number" id="do" value="15" step="any">
+      </label>
+      <label>hₒ (висота предмета):
+        <input type="number" id="ho" value="4" step="any">
+      </label>
+    </div>
+
+    <div class="row">
+      <button onclick="compute()">Обчислити</button>
+      <button class="secondary" onclick="showExplanation()">📘 Пояснення</button>
+      <button class="danger" onclick="resetView()">Скинути</button>
+    </div>
+
+    <div class="row">
+      <label><input type="checkbox" id="rayParallel" checked> Паралельний промінь</label>
+      <label><input type="checkbox" id="rayCenter" checked> Через центр</label>
+      <label><input type="checkbox" id="rayFocus" checked> Через фокус</label>
+      <label><input type="checkbox" id="grid" checked> Сітка</label>
+      <label><input type="checkbox" id="labels" checked> Мітки координат</label>
+    </div>
+
+    <div id="result"></div>
+    <div id="explanation"></div>
+    <div class="hint">Порада: для розсіювальної лінзи оберіть «Розсіювальна» — фокус береться від’ємним.</div>
+  </div>
+
+  <canvas id="diagram" width="860" height="440"></canvas>
+
+  <script>
+    const canvas = document.getElementById('diagram');
+    const ctx = canvas.getContext('2d');
+
+    function compute() {
+      const type = document.getElementById('lensType').value;
+      let f = parseFloat(document.getElementById('f').value);
+      const d_o = parseFloat(document.getElementById('do').value);
+      const h_o = parseFloat(document.getElementById('ho').value);
+
+      clearOutput();
+
+      if (!isFinite(f) || !isFinite(d_o) || !isFinite(h_o)) {
+        showResult("Помилка: заповніть усі поля коректними числами.");
+        drawDiagram(type, f, d_o, h_o, NaN, NaN, true);
+        return;
+      }
+      if (type === 'diverging' && f > 0) f = -Math.abs(f);
+      if (type === 'converging' && f < 0) f = Math.abs(f);
+
+      const denom = (1 / f) - (1 / d_o);
+      if (Math.abs(denom) < 1e-12) {
+        showResult("Особливий випадок: dₒ ≈ f → зображення на нескінченності.");
+        drawDiagram(type, f, d_o, h_o, Infinity, NaN);
+        return;
+      }
+      const d_i = 1 / denom;
+      const m = -d_i / d_o;
+      const h_i = m * h_o;
+
+      const lines = [];
+      lines.push("Формула лінзи: 1/f = 1/dₒ + 1/dᵢ");
+      lines.push(`dᵢ = ${formatNum(d_i)}`);
+      lines.push(`m = -dᵢ/dₒ = ${formatNum(m)}`);
+      lines.push(`hᵢ = m·hₒ = ${formatNum(h_i)}`);
+
+      showResult(lines.map(s => `• ${s}`).join('\n'));
+      drawDiagram(type, f, d_o, h_o, d_i, h_i);
+    }
+
+    function showExplanation() {
+      const text =
+        "📘 Теорія (тонка лінза):\n\n" +
+        "Формула лінзи: 1/f = 1/dₒ + 1/dᵢ\n" +
+        "• f — фокусна відстань (для збірної додатня, для розсіювальної від’ємна).\n" +
+        "• dₒ — відстань від предмета до лінзи.\n" +
+        "• dᵢ — відстань від зображення до лінзи.\n\n" +
+        "Збільшення: m = -dᵢ/dₒ, висота зображення: hᵢ = m·hₒ.\n" +
+        "Знаки:\n" +
+        "• dₒ зазвичай додатнє.\n" +
+        "• dᵢ > 0 — реальне зображення справа.\n" +
+        "• dᵢ < 0 — уявне зображення зліва.\n\n" +
+        "Промені:\n" +
+        "• Паралельний → через фокус.\n" +
+        "• Через центр → не заломлюється.\n" +
+        "• Через ближній фокус → після лінзи паралельно осі.";
+      const expl = document.getElementById("explanation");
+      expl.innerText = text;
+      expl.classList.add("show");
+    }
+
+       function resetView() {
+      document.getElementById('f').value = 5;
+      document.getElementById('do').value = 15;
+      document.getElementById('ho').value = 4;
+      document.getElementById('lensType').value = 'converging';
+      clearOutput();
+      drawDiagram('converging', 5, 15, 4, NaN, NaN, true);
+    }
+
+    function clearOutput() {
+      const res = document.getElementById('result');
+      const expl = document.getElementById('explanation');
+      res.innerHTML = ""; expl.innerHTML = "";
+      res.classList.remove('show'); expl.classList.remove('show');
+    }
+
+    function showResult(text) {
+      const result = document.getElementById('result');
+      result.innerText = text;
+      result.classList.add('show');
+    }
+
+    function formatNum(x) {
+      if (!isFinite(x)) return "∞";
+      const ax = Math.abs(x);
+      return (ax !== 0 && (ax < 1e-3 || ax > 1e6)) ? x.toExponential(6) : x.toFixed(4);
+    }
+
+    // Малювання
+    function drawDiagram(type, f, d_o, h_o, d_i, h_i, clearOnly=false) {
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // Сітка
+      if (document.getElementById("grid").checked) {
+        ctx.strokeStyle = "#ddd"; ctx.lineWidth = 1;
+        for (let gx = 0; gx < W; gx += 40) drawLine(gx, 0, gx, H);
+        for (let gy = 0; gy < H; gy += 40) drawLine(0, gy, W, gy);
+      }
+
+      const maxX = Math.max(Math.abs(d_o), isFinite(d_i) ? Math.abs(d_i) : 20, Math.abs(f)) + 5;
+      const maxY = Math.max(Math.abs(h_o), isFinite(h_i) ? Math.abs(h_i) : 10) + 5;
+      const scaleX = Math.min(24, (W * 0.45) / maxX);
+      const scaleY = Math.min(24, (H * 0.35) / maxY);
+
+      const cx = W / 2;  // лінза по центру
+      const cy = H / 2;  // головна оптична вісь
+
+      const X = x => cx + x * scaleX;
+      const Y = y => cy - y * scaleY;
+
+      // Вісь
+      ctx.strokeStyle = '#2e7d32'; ctx.lineWidth = 2;
+      drawLine(0, cy, W, cy);
+
+      // Лінза
+      ctx.strokeStyle = '#1b5e20'; ctx.lineWidth = 3;
+      drawLine(cx, 20, cx, H - 20);
+
+      // Фокуси
+      ctx.fillStyle = '#c62828'; ctx.font = '12px Segoe UI';
+      drawTickLabel(X(f), cy, 'F');
+      drawTickLabel(X(-f), cy, "F'");
+
+      // Предмет
+      drawArrow(X(-d_o), Y(0), X(-d_o), Y(h_o), '#1565c0', 3);
+      labelAt(X(-d_o)-6, Y(h_o)-8, 'Предмет', '#1565c0');
+
+      // Зображення
+      if (isFinite(d_i)) {
+        const imgColor = '#6a1b9a';
+        drawArrow(X(d_i), Y(0), X(d_i), Y(h_i), imgColor, 3);
+        labelAt(X(d_i)+6, Y(h_i)-8, 'Зображення', imgColor);
+      } else {
+        labelAt(X(10), Y(0)-16, 'Зображення → ∞', '#6a1b9a');
+      }
+
+      // Мітки координат
+      if (document.getElementById("labels").checked) {
+        ctx.fillStyle = "#000"; ctx.font = "12px Segoe UI";
+        ctx.fillText(`Предмет: x=-${d_o}, h=${h_o}`, X(-d_o)-40, Y(h_o)-20);
+        if (isFinite(d_i)) ctx.fillText(`Зображення: x=${formatNum(d_i)}, h=${formatNum(h_i)}`, X(d_i)+20, Y(h_i)-20);
+        ctx.fillText(`Фокус: f=${f}`, X(f)+10, cy-10);
+      }
+
+      if (clearOnly) return;
+
+      // Промені
+      if (document.getElementById("rayParallel").checked) {
+        ctx.strokeStyle = '#f57c00'; ctx.lineWidth = 2;
+        drawRayParallelToAxisThenFocus(type, X, Y, -d_o, h_o, f, cx, cy);
+      }
+      if (document.getElementById("rayCenter").checked) {
+        ctx.strokeStyle = '#00796b'; ctx.lineWidth = 2;
+        drawRayThroughCenter(X, Y, -d_o, h_o, cx, cy);
+      }
+      if (document.getElementById("rayFocus").checked) {
+        ctx.strokeStyle = '#8e24aa'; ctx.lineWidth = 2;
+        drawRayThroughNearFocusThenParallel(type, X, Y, -d_o, h_o, f, cx, cy);
+      }
+    }
+
+    function drawLine(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+
+    function drawArrow(x1, y1, x2, y2, color='#000', width=2) {
+      ctx.strokeStyle = color; ctx.lineWidth = width;
+      drawLine(x1, y1, x2, y2);
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const headLen = 10;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headLen * Math.cos(ang - Math.PI / 6), y2 - headLen * Math.sin(ang - Math.PI / 6));
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headLen * Math.cos(ang + Math.PI / 6), y2 - headLen * Math.sin(ang + Math.PI / 6));
+      ctx.stroke();
+    }
+
+    function drawTickLabel(x, y, label) {
+      ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.stroke();
+      ctx.fillText(label, x + 6, y - 8);
+    }
+
+    function labelAt(x, y, label, color='#000') { ctx.fillStyle = color; ctx.fillText(label, x, y); }
+
+    function drawRayParallelToAxisThenFocus(type, X, Y, xObj, hObj, f, cx, cy) {
+      const xTip = X(xObj), yTip = Y(hObj);
+      drawLine(xTip, yTip, cx, yTip);
+      if (type === 'converging') {
+        const xF = X(f), yF = cy;
+        const slope = (yF - yTip) / (xF - cx);
+        const xEnd = canvas.width - 20;
+        const yEnd = yTip + slope * (xEnd - cx);
+        drawLine(cx, yTip, xEnd, yEnd);
+      } else {
+        ctx.setLineDash([6,4]);
+        const xFnear = X(-f), yFnear = cy;
+        const slopeBack = (yTip - yFnear) / (cx - xFnear);
+        const xBack = xFnear - 60;
+        const yBack = yFnear + slopeBack * (xBack - xFnear);
+        drawLine(xBack, yBack, cx, yTip);
+        ctx.setLineDash([]);
+        drawLine(cx, yTip, canvas.width - 20, yTip);
+      }
+    }
+
+    function drawRayThroughCenter(X, Y, xObj, hObj, cx, cy) {
+      const xTip = X(xObj), yTip = Y(hObj);
+      const slope = (cy - yTip) / (cx - xTip);
+      const xEnd = canvas.width - 20;
+      const yEnd = yTip + slope * (xEnd - xTip);
+      drawLine(xTip, yTip, xEnd, yEnd);
+    }
+
+       function drawRayThroughNearFocusThenParallel(type, X, Y, xObj, hObj, f, cx, cy) {
+      const xTip = X(xObj), yTip = Y(hObj);
+      if (type === 'converging') {
+        // націлюємо на ближній фокус (x = -f), до лінзи
+        const xFnear = X(-f), yFnear = cy;
+        const slopeToLens = (yFnear - yTip) / (xFnear - xTip);
+        const yAtLens = yTip + slopeToLens * (cx - xTip);
+        drawLine(xTip, yTip, cx, yAtLens);
+        // після лінзи — паралельно осі
+        drawLine(cx, yAtLens, canvas.width - 20, yAtLens);
+      } else {
+        // розсіювальна: до лінзи паралельно, після лінзи — так, ніби прямує до далекого фокуса (x = +f)
+        drawLine(xTip, yTip, cx, yTip);
+        const xFfar = X(f), yFfar = cy;
+        const slope = (yFfar - yTip) / (xFfar - cx);
+        const xEnd = canvas.width - 20;
+        const yEnd = yTip + slope * (xEnd - cx);
+        drawLine(cx, yTip, xEnd, yEnd);
+      }
+    }
+
+    // Початкова ініціалізація
+    resetView();
+  </script>
+</body>
+</html>

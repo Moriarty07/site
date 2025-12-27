@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Навчальний графік функції</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            margin: 20px;
+            background: linear-gradient(135deg, #f4f4f4, #e0f7fa);
+        }
+        h1 {
+            text-align: center;
+            color: #00796b;
+            text-shadow: 1px 1px 2px #aaa;
+        }
+        .menu {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .menu button {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #4caf50, #81c784);
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .menu button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        .menu button:active {
+            transform: scale(0.95);
+        }
+        .inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .input-group {
+            background: white;
+            border: 1px solid #ccc;
+            padding: 10px;
+            border-radius: 6px;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #00796b;
+        }
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+        }
+        canvas {
+            background: white;
+            border: 2px solid #00796b;
+            border-radius: 8px;
+        }
+        #results, #table {
+            margin-top: 20px;
+            background: white;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        table, td, th {
+            border: 1px solid #aaa;
+            padding: 6px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <h1>Навчальний проєкт: Графік функції</h1>
+
+    <div class="inputs">
+        <div class="input-group">
+            <label>Функція f(x):</label>
+            <input type="text" id="functionInput" value="x^2 + 3*x">
+        </div>
+        <div class="input-group">
+            <label>x₀ (точка дотичної):</label>
+            <input type="number" id="x0Input" value="1" step="0.1">
+        </div>
+        <div class="input-group">
+            <label>Діапазон X (від - до):</label>
+            <input type="number" id="xMin" value="-10" step="1"> 
+            <input type="number" id="xMax" value="10" step="1">
+        </div>
+    </div>
+
+    <div class="menu">
+        <button onclick="plotFunction()">📈 Побудова графіка</button>
+        <button onclick="calculateValue()">🔢 Обчислення значення</button>
+        <button onclick="plotTangent()">📐 Побудова дотичної</button>
+        <button onclick="showTable()">📊 Таблиця значень</button>
+        <button onclick="saveChart()">💾 Зберегти графік</button>
+        <button onclick="clearOutputs()">🧹 Очистити</button>
+    </div>
+
+    <canvas id="chart" width="900" height="420"></canvas>
+
+    <div id="results"></div>
+    <div id="table"></div>
+
+    <script>
+        let chart;
+
+        function parseFunction(expr) {
+            return new Function("x", "return " + expr.replaceAll("^", "**"));
+        }
+
+        function derivative(f, x) {
+            const h = 1e-5;
+            return (f(x + h) - f(x - h)) / (2 * h);
+        }
+
+        function plotFunction() {
+            const expr = document.getElementById("functionInput").value;
+            const f = parseFunction(expr);
+            const xMin = parseFloat(document.getElementById("xMin").value);
+            const xMax = parseFloat(document.getElementById("xMax").value);
+            const x_vals = [], y_vals = [];
+            for (let x = xMin; x <= xMax; x += 0.1) {
+                x_vals.push(x);
+                y_vals.push(f(x));
+            }
+            drawChart(x_vals, y_vals, `Графік f(x) = ${expr}`);
+        }
+
+        function calculateValue() {
+            const expr = document.getElementById("functionInput").value;
+            const x0 = parseFloat(document.getElementById("x0Input").value);
+            const f = parseFunction(expr);
+            const y0 = f(x0);
+            document.getElementById("results").innerHTML = `<b>f(${x0}) = ${y0.toFixed(4)}</b>`;
+        }
+
+        function plotTangent() {
+            const expr = document.getElementById("functionInput").value;
+            const x0 = parseFloat(document.getElementById("x0Input").value);
+            const f = parseFunction(expr);
+            const y0 = f(x0);
+            const slope = derivative(f, x0);
+            const tangent = (x) => y0 + slope * (x - x0);
+
+            const xMin = parseFloat(document.getElementById("xMin").value);
+            const xMax = parseFloat(document.getElementById("xMax").value);
+            const x_vals = [], y_vals = [], tan_vals = [];
+            for (let x = xMin; x <= xMax; x += 0.1) {
+                x_vals.push(x);
+                y_vals.push(f(x));
+                tan_vals.push(tangent(x));
+            }
+
+            drawChart(x_vals, y_vals, "Графік та дотична", tan_vals);
+            document.getElementById("results").innerHTML = `<b>f(${x0}) = ${y0.toFixed(4)}, f'(${x0}) ≈ ${slope.toFixed(4)}</b>`;
+        }
+
+        function showTable() {
+            const expr = document.getElementById("functionInput").value;
+            const f = parseFunction(expr);
+            let html = "<table><tr><th>x</th><th>f(x)</th></tr>";
+            for (let x = -5; x <= 5; x++) {
+                html += `<tr><td>${x}</td><td>${f(x).toFixed(4)}</td></tr>`;
+            }
+            html += "</table>";
+            document.getElementById("table").innerHTML = html;
+        }
+
+        function drawChart(x_vals, y_vals, label, tangent_vals = null) {
+            const ctx = document.getElementById("chart").getContext("2d");
+            if (chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: x_vals,
+                    datasets: [
+                        {
+                            label: label,
+                            data: y_vals,
+                            borderColor: '#2196f3',
+                            fill: false
+                        },
+                        tangent_vals ? {
+                            label: "Дотична",
+                            data: tangent_vals,
+                            borderColor: '#f44336',
+                            borderDash: [5, 5],
+                            fill: false
+                        } : null
+                    ].filter(Boolean)
+                },
+                options: {
+                    responsive: false,
+                    scales: {
+                        x: { title: { display: true, text: 'x' } },
+                        y: { title: { display: true, text: 'f(x)' } }
+                    }
+                }
+            });
+        }
+
+        function saveChart() {
+            const link = document.createElement('a');
+            link.download = 'function_plot.png';
+            link.href = document.getElementById("chart").toDataURL();
+            link.click();
+        }
+
+        function clearOutputs() {
+            if (chart) chart.destroy();
+            document.getElementById("results").innerHTML = "";
+            document.getElementById("table").innerHTML = "";
+        }
+    </script>
+</body>
+</

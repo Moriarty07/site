@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>📐 Тригонометричний калькулятор</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #f3e5f5, #e1bee7);
+      text-align: center;
+      padding: 36px;
+    }
+    h2 { color: #6a1b9a; text-shadow: 1px 1px 2px #aaa; }
+    .box {
+      background: white; padding: 20px; border-radius: 12px;
+      display: inline-block; min-width: 380px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); text-align: left;
+    }
+    input {
+      padding: 8px; border-radius: 6px; border: 1px solid #ccc; width: 120px; text-align: center;
+    }
+    button {
+      margin: 8px 6px 0 0; padding: 10px 20px; border: none; border-radius: 8px;
+      background: linear-gradient(135deg, #8e24aa, #ab47bc); color: white; font-weight: bold; cursor: pointer; transition: 0.3s;
+    }
+    button:hover { transform: scale(1.05); box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+    #result, #explanation {
+      margin-top: 15px; font-weight: bold; white-space: pre-line; opacity: 0; transition: opacity 0.6s ease-in-out;
+    }
+    #result.show, #explanation.show { opacity: 1; }
+    canvas {
+      margin-top: 20px; background: white; border: 2px solid #6a1b9a; border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h2>📐 Тригонометричний калькулятор</h2>
+
+  <div class="box">
+    <label>Кут (°): <input type="number" id="angle" value="30"></label>
+    <button onclick="calculate()">Обчислити</button>
+    <button onclick="toggleExplanation()">📘 Пояснення</button>
+  </div>
+
+  <div id="result"></div>
+  <div id="explanation"></div>
+
+  <canvas id="chart" width="800" height="400"></canvas>
+
+  <script>
+    let chart;
+
+    function calculate() {
+      const deg = parseFloat(document.getElementById("angle").value);
+      const rad = deg * Math.PI / 180;
+
+      const sin = Math.sin(rad);
+      const cos = Math.cos(rad);
+      const tan = Math.tan(rad);
+      const cot = 1/Math.tan(rad);
+
+      let text = `Кут: ${deg}° (${rad.toFixed(4)} рад)\n`;
+      text += `sin α = ${sin.toFixed(6)}\n`;
+      text += `cos α = ${cos.toFixed(6)}\n`;
+      text += `tan α = ${tan.toFixed(6)}\n`;
+      text += `cot α = ${cot.toFixed(6)}\n\n`;
+
+      // Перевірка тотожностей
+      text += `Перевірка: sin²α + cos²α = ${(sin*sin + cos*cos).toFixed(6)} (≈1)\n`;
+      text += `1 + tan²α = ${(1 + tan*tan).toFixed(6)}, 1/cos²α = ${(1/(cos*cos)).toFixed(6)}\n`;
+      text += `1 + cot²α = ${(1 + cot*cot).toFixed(6)}, 1/sin²α = ${(1/(sin*sin)).toFixed(6)}\n\n`;
+
+      // Обернені функції
+      text += "📘 Обернені функції:\n";
+      if (sin >= -1 && sin <= 1) {
+        const arcsin = Math.asin(sin);
+        text += `arcsin(sin α) = ${arcsin.toFixed(6)} рад = ${(arcsin*180/Math.PI).toFixed(2)}°\n`;
+      }
+      if (cos >= -1 && cos <= 1) {
+        const arccos = Math.acos(cos);
+        text += `arccos(cos α) = ${arccos.toFixed(6)} рад = ${(arccos*180/Math.PI).toFixed(2)}°\n`;
+      }
+      const arctan = Math.atan(tan);
+      text += `arctan(tan α) = ${arctan.toFixed(6)} рад = ${(arctan*180/Math.PI).toFixed(2)}°\n`;
+      const arccot = Math.atan(1/cot);
+      text += `arccot(cot α) ≈ ${arccot.toFixed(6)} рад = ${(arccot*180/Math.PI).toFixed(2)}°\n`;
+
+      const result = document.getElementById("result");
+      result.innerText = text;
+      result.classList.add("show");
+
+      plotTrig();
+    }
+
+    function toggleExplanation() {
+      const expl = document.getElementById("explanation");
+      if (expl.classList.contains("show")) {
+        expl.classList.remove("show");
+        expl.innerText = "";
+      } else {
+        const text =
+          "📘 Основні означення:\n" +
+          "sin α = протилежний катет / гіпотенуза\n" +
+          "cos α = прилеглий катет / гіпотенуза\n" +
+          "tan α = sin α / cos α\n" +
+          "cot α = cos α / sin α\n\n" +
+          "📘 Основні тотожності:\n" +
+          "sin²α + cos²α = 1\n" +
+          "1 + tan²α = 1/cos²α\n" +
+          "1 + cot²α = 1/sin²α\n\n" +
+          "📘 Формули подвійного кута:\n" +
+          "sin 2α = 2 sin α cos α\n" +
+          "cos 2α = cos²α - sin²α\n" +
+          "tan 2α = 2 tan α / (1 - tan²α)\n\n" +
+          "📘 Формули суми та різниці:\n" +
+          "sin(α±β) = sin α cos β ± cos α sin β\n" +
+          "cos(α±β) = cos α cos β ∓ sin α sin β\n" +
+          "tan(α±β) = (tan α ± tan β) / (1 ∓ tan α tan β)\n\n" +
+          "📘 Перетворення добутку в суму:\n" +
+          "sin α cos β = ½[sin(α+β) + sin(α-β)]\n" +
+          "cos α cos β = ½[cos(α+β) + cos(α-β)]\n" +
+          "sin α sin β = ½[cos(α-β) - cos(α+β)]\n\n" +
+          "📘 Обернені функції:\n" +
+          "arcsin x ∈ [-π/2; π/2]\n" +
+          "arccos x ∈ [0; π]\n" +
+          "arctan x ∈ (-π/2; π/2)\n" +
+          "arccot x ∈ (0; π)";
+        expl.innerText = text;
+        expl.classList.add("show");
+      }
+    }
+
+    function plotTrig() {
+      const x_vals = [], sin_vals = [], cos_vals = [], tan_vals = [], cot_vals = [];
+      for (let deg = -180; deg <= 180; deg += 5) {
+        const rad = deg * Math.PI / 180;
+        x_vals.push(deg);
+        sin_vals.push(Math.sin(rad));
+        cos_vals.push(Math.cos(rad));
+        tan_vals.push(Math.tan(rad));
+        cot_vals.push(1/Math.tan(rad));
+      }
+      const ctxChart = document.getElementById("chart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctxChart, {
+        type: 'line',
+        data: {
+          labels: x_vals,
+          datasets: [
+            { label: 'sin α', data: sin_vals, borderColor: '#e53935', fill: false, pointRadius: 0 },
+                       { label: 'cos α', data: cos_vals, borderColor: '#1e88e5', fill: false, pointRadius: 0 },
+            { label: 'tan α', data: tan_vals, borderColor: '#43a047', fill: false, pointRadius: 0 },
+            { label: 'cot α', data: cot_vals, borderColor: '#8e24aa', fill: false, pointRadius: 0 }
+          ]
+        },
+        options: {
+          responsive: false,
+          interaction: { mode: 'nearest', intersect: false },
+          plugins: {
+            legend: { position: 'top' },
+            tooltip: { enabled: true }
+          },
+          scales: {
+            x: { title: { display: true, text: 'Кут (°)' } },
+            y: {
+              title: { display: true, text: 'Значення' },
+              min: -5, max: 5,
+              ticks: { stepSize: 1 }
+            }
+          }
+        }
+      });
+    }
+
+    // Початковий графік
+    plotTrig();
+  </script>
+</body>
+</html>

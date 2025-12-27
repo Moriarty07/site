@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>⚛️ Рівняння Шредінгера</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #e0f7fa, #b2ebf2);
+      text-align: center;
+      padding: 36px;
+    }
+    h2 { color: #006064; text-shadow: 1px 1px 2px #aaa; }
+    .box {
+      background: white; padding: 20px; border-radius: 12px;
+      display: inline-block; min-width: 380px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); text-align: left;
+    }
+    button {
+      margin: 8px 6px 0 0; padding: 10px 20px; border: none; border-radius: 8px;
+      background: linear-gradient(135deg, #00838f, #00acc1); color: white; font-weight: bold; cursor: pointer; transition: 0.3s;
+    }
+    button:hover { transform: scale(1.05); box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+    #explanation {
+      margin-top: 15px; font-weight: bold; white-space: pre-line; opacity: 0; transition: opacity 0.6s ease-in-out;
+    }
+    #explanation.show { opacity: 1; }
+    .charts {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-top: 20px;
+    }
+    canvas {
+      background: white; border: 2px solid #006064; border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h2>⚛️ Рівняння Шредінгера</h2>
+
+  <div class="box">
+    <button onclick="toggleExplanation()">📘 Пояснення</button>
+    <button onclick="plotWavefunctions()">Хвильові функції</button>
+    <button onclick="plotEnergyLevels()">Енергетичні рівні</button>
+  </div>
+
+  <div id="explanation"></div>
+
+  <!-- Контейнер для двох графіків поруч -->
+  <div class="charts">
+    <canvas id="chart" width="600" height="400"></canvas>
+    <canvas id="energyChart" width="300" height="400"></canvas>
+  </div>
+
+  <script>
+    function toggleExplanation() {
+      const expl = document.getElementById("explanation");
+      if (expl.classList.contains("show")) {
+        expl.classList.remove("show");
+        expl.innerText = "";
+      } else {
+        const text =
+          "📘 Рівняння Шредінгера:\n\n" +
+          "Часове: iħ ∂ψ/∂t = Ĥψ\n" +
+          "Стаціонарне: Ĥψ = Eψ\n\n" +
+          "Нескінченна потенціальна яма довжини L:\n" +
+          "ψₙ(x) = √(2/L) · sin(nπx/L)\n" +
+          "Eₙ = (n²π²ħ²)/(2mL²)\n\n" +
+          "📊 Як будується графік хвильових функцій:\n" +
+          "• Для кожного x від 0 до L обчислюємо ψₙ(x).\n" +
+          "• На графіку показані криві для різних n.\n\n" +
+          "📐 Значення:\n" +
+          "• Форма ψₙ(x) показує ймовірність знайти частинку в точці x.\n" +
+          "• Квадрат |ψₙ(x)|² дає розподіл ймовірності.\n" +
+          "• Зі збільшенням n зростає кількість вузлів.\n\n" +
+          "📊 Енергетичні рівні:\n" +
+          "• Eₙ зростають як n².\n" +
+          "• На правому графіку видно дискретність енергії — лише певні рівні можливі.";
+        expl.innerText = text;
+        expl.classList.add("show");
+      }
+    }
+
+    let chart, energyChart;
+
+    function plotWavefunctions() {
+      const L = 1.0;
+      const x_vals = [];
+      for (let i = 0; i <= 100; i++) {
+        x_vals.push(i/100 * L);
+      }
+
+      const datasets = [];
+      const colors = ['#e53935','#1e88e5','#43a047','#8e24aa'];
+      for (let n = 1; n <= 4; n++) {
+        const psi = x_vals.map(x => Math.sqrt(2/L) * Math.sin(n*Math.PI*x/L));
+        datasets.push({
+          label: `ψ${n}(x), n=${n}`,
+          data: psi,
+          borderColor: colors[n-1],
+          fill: false,
+          pointRadius: 0
+        });
+      }
+
+      const ctxChart = document.getElementById("chart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctxChart, {
+        type: 'line',
+        data: {
+          labels: x_vals,
+          datasets: datasets
+        },
+        options: {
+          responsive: false,
+          plugins: { legend: { position: 'top' } },
+          scales: {
+            x: { title: { display: true, text: 'x (довжина ями)' } },
+            y: { title: { display: true, text: 'ψₙ(x)' } }
+          }
+        }
+      });
+    }
+
+    function plotEnergyLevels() {
+      const levels = [];
+      const labels = [];
+      for (let n = 1; n <= 6; n++) {
+        const E = n*n; // пропорційність n²
+        levels.push(E);
+        labels.push(`n=${n}`);
+      }
+
+      const ctxEnergy = document.getElementById("energyChart").getContext("2d");
+      if (energyChart) energyChart.destroy();
+      energyChart = new Chart(ctxEnergy, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Енергетичні рівні (Eₙ ~ n²)',
+            data: levels,
+            backgroundColor: '#00838f'
+          }]
+        },
+        options: {
+          responsive: false,
+          scales: {
+            y: { title: { display: true, text: 'Eₙ (умовні одиниці)' } }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

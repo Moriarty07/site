@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>🔍 Модуль «Поясни мені» + Запитай</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #f5f9ff; text-align: center; padding: 32px; }
+    h2 { color: #0d47a1; }
+    .row { display: flex; gap: 20px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+    .box { background: white; padding: 16px; border-radius: 12px; min-width: 360px; box-shadow: 0 6px 16px rgba(0,0,0,0.12); text-align: left; }
+    .box h3 { margin: 6px 0 12px; color: #1565c0; }
+    .box label { font-weight: 600; color: #29434e; }
+    input[type=text], select, textarea { width: 100%; padding: 8px; border: 1px solid #cfd8dc; border-radius: 8px; }
+    textarea { min-height: 100px; }
+    button { margin-top: 8px; padding: 10px 16px; border: none; border-radius: 8px; background: linear-gradient(135deg,#1565c0,#1e88e5); color: white; font-weight: 600; cursor: pointer; }
+    button:hover { transform: scale(1.03); }
+    .muted { color: #607d8b; font-size: 12px; margin-top: 6px; }
+    .result { white-space: pre-line; font-weight: 600; margin-top: 10px; }
+    canvas { background: white; border: 2px solid #1565c0; border-radius: 8px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h2>🔍 Модуль «Поясни мені»</h2>
+  <div class="row">
+    <!-- Панель понять (локальна база) -->
+    <div class="box" style="max-width:520px;">
+      <h3>Пояснення з бази знань</h3>
+      <label>Поняття (наприклад: Парабола, Синус, Логарифм, Експонента, Коло, Лінія):</label>
+      <input type="text" id="concept" value="Парабола">
+      <label style="margin-top:8px;">Клас (5–11):</label>
+      <select id="grade">
+        <option>5</option><option>6</option><option>7</option><option>8</option><option selected>9</option><option>10</option><option>11</option>
+      </select>
+      <button id="explainBtn">Пояснити</button>
+      <div id="kbResult" class="result"></div>
+      <canvas id="kbChart" width="700" height="360"></canvas>
+      <div class="muted">Порада: база локальна. Її можна розширювати та оновлювати без сервера.</div>
+    </div>
+
+    <!-- Панель “Запитай” (AI або локальний фолбек) -->
+    <div class="box" style="max-width:520px;">
+      <h3>Запитай (AI або локальна відповідь)</h3>
+      <label>Запит або тема (вільний текст):</label>
+      <textarea id="userQuestion" placeholder="Наприклад: Поясни простими словами різницю між похідною і інтегралом"></textarea>
+      <button id="askBtn">Відповісти</button>
+      <div id="askResult" class="result"></div>
+      <canvas id="askChart" width="700" height="360"></canvas>
+      <div class="muted">Якщо AI недоступний, використовується локальна база знань (пошук за ключовими словами і класом).</div>
+    </div>
+  </div>
+
+  <script>
+    // --- Мінімальна локальна база (завантаження зовнішнього файла kb.json бажано для повної бази) ---
+    const KB = [
+      // Math — core
+      {grade:7, topic:"парабола", type:"math", simple:"U‑подібна крива: графік y=x² або загалом y=ax²+bx+c. Вершина — точка мінімуму/максимуму.",
+       example:"y=x²; вершина (0,0); вісь симетрії x=0.", visualize:{kind:"line", fn:"x*x", range:[-10,10]}},
+      {grade:7, topic:"лінія", type:"math", simple:"Графік лінійної функції: пряма. Кутовий коефіцієнт визначає нахил.",
+       example:"y=2x+1", visualize:{kind:"line", fn:"2*x+1", range:[-10,10]}},
+      {grade:8, topic:"логарифм", type:"math", simple:"Показник степеня: log_b(a) — у який степінь піднести b, щоб отримати a.",
+       example:"log₂(8)=3", visualize:{kind:"line", fn:"log(x)", range:[0.1,10]}},
+      {grade:9, topic:"експонента", type:"math", simple:"Швидкий ріст/спад: y=e^x. Природна основа — число e ≈ 2.718.",
+       example:"e^x", visualize:{kind:"line", fn:"exp(x)", range:[-2,2]}},
+      {grade:9, topic:"синус", type:"math", simple:"Хвильова функція. Періодична: sin(x) повторюється кожні 2π.",
+       example:"sin(x)", visualize:{kind:"line", fn:"sin(x)", range:[-10,10]}},
+      {grade:6, topic:"коло", type:"math", simple:"Множина точок на відстані r від центру. Рівняння: x²+y²=r².",
+       example:"r=1; x=cos(t), y=sin(t).", visualize:{kind:"scatterCircle", r:1}},
+
+      // Physics — core
+      {grade:8, topic:"шредінгера", type:"phys", simple:"Рівняння квантової механіки. Описує еволюцію хвильової функції ψ.",
+       example:"Нескінченна яма: ψ_n=√(2/L)·sin(nπx/L)", visualize:{kind:"lineMulti", fns:["sqrt(2)*sin(pi*x)","sqrt(2)*sin(2*pi*x)"], range:[0,1]}},
+      {grade:7, topic:"лінза", type:"phys", simple:"Збиральна/розсіювальна. Формула лінзи: 1/f=1/d_o+1/d_i.",
+       example:"f=10 см: предмет на 20 см → зображення на 20 см.", visualize:{kind:"none"}},
+      {grade:8, topic:"термодинаміка", type:"phys", simple:"Процеси: ізотерма, ізобара, адіабата. Стан описують P,V,T.",
+       example:"Ідеальний газ: PV=nRT", visualize:{kind:"none"}}
+    ];
+
+    // --- Утиліти для візуалізації ---
+    function plotDataset(canvasId, concept, cfg) {
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      if (!plotDataset.charts) plotDataset.charts = {};
+      if (plotDataset.charts[canvasId]) plotDataset.charts[canvasId].destroy();
+
+      if (!cfg || cfg.kind==="none") { plotDataset.charts[canvasId] = null; return; }
+
+      if (cfg.kind === "scatterCircle") {
+        const data = [];
+        for (let t=0; t<=2*Math.PI; t+=0.05) data.push({x: Math.cos(t)*cfg.r, y: Math.sin(t)*cfg.r});
+        plotDataset.charts[canvasId] = new Chart(ctx, {
+          type: 'scatter',
+          data: { datasets: [{ label: concept, data, borderColor:'#e53935', backgroundColor:'#e53935', pointRadius:2 }] },
+          options: { responsive:false, scales:{ x:{title:{display:true,text:'x'}}, y:{title:{display:true,text:'y'} } } }
+        });
+        return;
+      }
+
+      if (cfg.kind === "line") {
+        const dataX = [], dataY = [];
+        const [xmin,xmax] = cfg.range;
+        const step = (xmax - xmin) / 200;
+        for (let x = xmin; x <= xmax; x += step) {
+          dataX.push(x);
+          dataY.push(evalFn(cfg.fn, x));
+        }
+        plotDataset.charts[canvasId] = new Chart(ctx, {
+          type: 'line',
+          data: { labels: dataX, datasets: [{ label: concept, data: dataY, borderColor:'#e53935', fill:false, pointRadius:0 }] },
+          options: { responsive:false, scales:{ x:{title:{display:true,text:'x'}}, y:{title:{display:true,text:'y'} } } }
+        });
+        return;
+      }
+
+      if (cfg.kind === "lineMulti") {
+        const [xmin,xmax] = cfg.range;
+        const step = (xmax - xmin) / 200;
+        const labels = [];
+        for (let x = xmin; x <= xmax; x += step) labels.push(x);
+        const colors = ['#e53935','#1e88e5','#43a047','#8e24aa'];
+        const datasets = cfg.fns.map((fn,i)=>({
+          label: `${concept} #${i+1}`, data: labels.map(x=>evalFn(fn, x)), borderColor: colors[i%colors.length], fill:false, pointRadius:0
+        }));
+        plotDataset.charts[canvasId] = new Chart(ctx, { type:'line', data:{ labels, datasets },
+          options:{ responsive:false, scales:{ x:{title:{display:true,text:'x'}}, y:{title:{display:true,text:'y'} } } }
+        });
+        return;
+      }
+    }
+
+    function evalFn(fnStr, x) {
+      // Прості безпечні вирази: x, sin, cos, exp, log, pi, sqrt
+      const pi = Math.PI;
+      return Function('x','pi','sin','cos','exp','log','sqrt', `return ${fnStr};`)(
+        x, pi, Math.sin, Math.cos, Math.exp, Math.log, Math.sqrt
+      );
+    }
+
+    // --- Локальний пошук у базі знань ---
+    function searchKB(query, grade) {
+      const q = query.trim().toLowerCase();
+      const g = parseInt(grade, 10);
+      // Простий матч по темі; якщо не знайдено в точному класі — шукаємо в усьому переліку
+      let hits = KB.filter(item => item.grade === g && (item.topic.includes(q) || q.includes(item.topic)));
+      if (hits.length === 0) hits = KB.filter(item => (item.topic.includes(q) || q.includes(item.topic)));
+      return hits;
+    }
+
+    // --- Обробники: Пояснити (локальна база) ---
+    document.getElementById('explainBtn').addEventListener('click', () => {
+      const concept = document.getElementById('concept').value;
+      const grade = document.getElementById('grade').value;
+      const hits = searchKB(concept, grade);
+      const target = hits[0];
+
+      if (!target) {
+        document.getElementById('kbResult').innerText =
+          "Наразі немає точного пояснення в локальній базі. Спробуй іншу назву або клас.";
+        plotDataset('kbChart', concept, {kind:'none'});
+        return;
+      }
+
+      const text =
+        `Тема: ${target.topic} (клас ${target.grade})\n` +
+        `Просто: ${target.simple}\n` +
+        `Приклад: ${target.example}`;
+      document.getElementById('kbResult').innerText = text;
+      plotDataset('kbChart', target.topic, target.visualize);
+    });
+
+    // --- Обробник: Запитати (AI або локальний фолбек) ---
+    document.getElementById('askBtn').addEventListener('click', async () => {
+      const question = document.getElementById('userQuestion').value.trim();
+      const grade = document.getElementById('grade').value;
+
+      // 1) Спроба AI: тут виклич бекенд, що повертає рядок і, за потреби, конфіг візуалізації
+      //    Приклад (псевдо): const ai = await fetch('/api/ask', {method:'POST', body:JSON.stringify({question,grade})}).then(r=>r.json());
+      //    if (ai && ai.text) { show(ai.text, ai.visualize); return; }
+
+      // 2) Фолбек: локальна база знань
+      const hits = searchKB(question, grade);
+      if (hits.length === 0) {
+        document.getElementById('askResult').innerText =
+          "Пояснення не знайдено. Уточни питання або спробуй іншу тему.";
+        plotDataset('askChart', '—', {kind:'none'});
+        return;
+      }
+
+      // Об’єднуємо кілька знайдених тем у коротке пояснення
+      const combinedText = hits.slice(0,3).map(t =>
+        `• ${t.topic} (клас ${t.grade}): ${t.simple}\n  Приклад: ${t.example}`
+      ).join('\n');
+      document.getElementById('askResult').innerText = `Знайдено у базі:\n${combinedText}`;
+
+      // Візуалізація першого збігу (для стислості)
+      plotDataset('askChart', hits[0].topic, hits[0].visualize);
+    });
+  </script>
+</body>
+</html>

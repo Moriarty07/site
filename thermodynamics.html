@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Термодинаміка</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #fff3e0, #ffe0b2);
+      text-align: center;
+      padding: 40px;
+    }
+    h2 {
+      color: #e65100;
+      text-shadow: 1px 1px 2px #aaa;
+    }
+    .box {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      display: inline-block;
+      min-width: 360px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .row { margin: 10px 0; }
+    input {
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      width: 100px;
+      text-align: center;
+    }
+    button {
+      margin: 10px;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #fb8c00, #f57c00);
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    #result, #explanation {
+      margin-top: 20px;
+      font-weight: bold;
+      opacity: 0;
+      transition: opacity 0.8s ease-in-out;
+    }
+    #result.show, #explanation.show { opacity: 1; }
+    .formula {
+      font-family: 'Courier New', monospace;
+      background: #ffe0b2;
+      padding: 8px;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+    canvas {
+      margin-top: 20px;
+      background: white;
+      border: 2px solid #e65100;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h2>Термодинамічні розрахунки</h2>
+  <div class="box">
+    <div class="row">
+      <label>m (маса, кг): <input type="number" id="m" value="1"></label><br>
+      <label>c (теплоємність, Дж/(кг·°C)): <input type="number" id="c" value="4200"></label><br>
+      <label>Δt (зміна температури, °C): <input type="number" id="dt" value="20"></label><br>
+      <label>λ (питома теплота плавлення, Дж/кг): <input type="number" id="lambda" value="334000"></label><br>
+      <label>r (питома теплота пароутворення, Дж/кг): <input type="number" id="r" value="2260000"></label><br>
+    </div>
+    <button onclick="calcHeat()">Обчислити</button>
+    <button onclick="showExplanation()">📘 Пояснення</button>
+    <div id="result"></div>
+    <div id="explanation"></div>
+  </div>
+
+  <canvas id="chart" width="600" height="400"></canvas>
+
+  <script>
+    let chart;
+
+    function calcHeat() {
+      const m = parseFloat(document.getElementById("m").value);
+      const c = parseFloat(document.getElementById("c").value);
+      const dt = parseFloat(document.getElementById("dt").value);
+      const lambda = parseFloat(document.getElementById("lambda").value);
+      const r = parseFloat(document.getElementById("r").value);
+
+      const Q1 = m * c * dt;       // Нагрівання
+      const Q2 = m * lambda;       // Плавлення
+      const Q3 = m * r;            // Пароутворення
+
+      let html = `<div class="formula">Q = cmΔt = ${Q1} Дж</div>`;
+      html += `<div class="formula">Q = λm = ${Q2} Дж</div>`;
+      html += `<div class="formula">Q = rm = ${Q3} Дж</div>`;
+
+      const result = document.getElementById("result");
+      result.innerHTML = html;
+      result.classList.add("show");
+
+      plotGraph(m, c, dt);
+    }
+
+    function plotGraph(m, c, dt) {
+      const x_vals = [], y_vals = [];
+      for (let t = 0; t <= dt; t++) {
+        x_vals.push(t);
+        y_vals.push(m * c * t);
+      }
+      const ctx = document.getElementById("chart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: x_vals,
+          datasets: [{
+            label: `Q = cmΔt (m=${m} кг, c=${c})`,
+            data: y_vals,
+            borderColor: '#fb8c00',
+            fill: false
+          }]
+        },
+        options: {
+          responsive: false,
+          scales: {
+            x: { title: { display: true, text: 'Δt (°C)' } },
+            y: { title: { display: true, text: 'Q (Дж)' } }
+          }
+        }
+      });
+    }
+
+    function showExplanation() {
+      const text = "📘 Теорія:\n\n" +
+        "Кількість теплоти визначається формулою Q = cmΔt.\n" +
+        "• c — питома теплоємність речовини.\n" +
+        "• m — маса тіла.\n" +
+        "• Δt — зміна температури.\n\n" +
+        "Для фазових переходів:\n" +
+        "• Плавлення: Q = λm\n" +
+        "• Пароутворення: Q = rm\n\n" +
+        "Ці формули дозволяють розраховувати енергію, необхідну для нагрівання, плавлення чи випаровування речовини.";
+      const expl = document.getElementById("explanation");
+      expl.innerText = text;
+      expl.classList.add("show");
+    }
+  </script>
+</body>
+</html>

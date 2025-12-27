@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Фізичні формули 5–11 клас</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #f1f8e9; text-align: center; padding: 40px; }
+    h2 { color: #2e7d32; }
+    .box { background: white; padding: 20px; border-radius: 10px; display: inline-block; min-width: 360px; text-align: left; }
+    .row { margin: 8px 0; }
+    select, input { margin: 5px 0; padding: 8px; border-radius: 5px; border: 1px solid #ccc; width: 100%; }
+    label { font-weight: 600; color: #2e7d32; }
+    button { margin-top: 10px; padding: 10px 15px; border: none; border-radius: 8px;
+             background: linear-gradient(135deg, #43a047, #66bb6a); color: white; font-weight: bold; cursor: pointer; width: 100%; transition: 0.3s; }
+    button:hover { transform: scale(1.03); box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+    #result, #explanation { margin-top: 15px; font-weight: bold; white-space: pre-line; }
+    .unit { color: #1b5e20; font-size: 12px; margin-left: 6px; }
+    .fade { opacity: 0; transition: opacity 0.8s ease-in-out; }
+    .fade.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <h2>Калькулятор фізичних формул</h2>
+  <div class="box">
+    <div class="row">
+      <label>Оберіть формулу:</label>
+      <select id="formula" onchange="updateInputs()"></select>
+    </div>
+
+    <div id="targetRow" class="row"></div>
+    <div id="inputs" class="row"></div>
+
+    <button onclick="calculate()">🔢 Обчислити</button>
+    <button onclick="showExplanation()">📘 Пояснення</button>
+
+    <div id="result" class="fade"></div>
+    <div id="explanation" class="fade"></div>
+  </div>
+
+  <script>
+    // База даних формул
+    const formulasDB = {
+      "ohm": {
+        name: "Закон Ома",
+        equation: "U = I·R",
+        variables: { U: "Напруга (В)", I: "Сила струму (А)", R: "Опір (Ом)" },
+        explanation: "Закон Ома описує залежність між напругою, струмом та опором у колі.",
+        example: "Приклад: I = 2 А, R = 5 Ом → U = 10 В."
+      },
+      "power": {
+        name: "Електрична потужність",
+        equation: "P = U·I",
+        variables: { P: "Потужність (Вт)", U: "Напруга (В)", I: "Сила струму (А)" },
+        explanation: "Потужність струму визначає швидкість виконання роботи електричним колом.",
+        example: "Приклад: U = 220 В, I = 2 А → P = 440 Вт."
+      },
+      "kinetic": {
+        name: "Кінетична енергія",
+        equation: "Ek = (m·v²)/2",
+        variables: { Ek: "Кінетична енергія (Дж)", m: "Маса (кг)", v: "Швидкість (м/с)" },
+        explanation: "Кінетична енергія — енергія руху тіла.",
+        example: "Приклад: m = 2 кг, v = 3 м/с → Ek = 9 Дж."
+      },
+      "potential": {
+        name: "Потенціальна енергія",
+        equation: "Ep = m·g·h",
+        variables: { Ep: "Потенціальна енергія (Дж)", m: "Маса (кг)", g: "Прискорення (м/с²)", h: "Висота (м)" },
+        explanation: "Потенціальна енергія визначає запас енергії тіла, піднятого над землею.",
+        example: "Приклад: m = 1 кг, h = 10 м → Ep = 98 Дж."
+      },
+      "coulomb": {
+        name: "Закон Кулона",
+        equation: "F = k·q1·q2 / r²",
+        variables: { F: "Сила (Н)", k: "Електростатична стала", q1: "Заряд 1 (Кл)", q2: "Заряд 2 (Кл)", r: "Відстань (м)" },
+        explanation: "Закон Кулона описує силу взаємодії між двома точковими зарядами.",
+        example: "Приклад: q1 = 1 Кл, q2 = 1 Кл, r = 1 м → F ≈ 9·10⁹ Н."
+      },
+      "wave": {
+        name: "Хвиля",
+        equation: "v = λ·f",
+        variables: { v: "Швидкість хвилі (м/с)", λ: "Довжина хвилі (м)", f: "Частота (Гц)" },
+        explanation: "Формула хвилі пов’язує швидкість поширення з довжиною та частотою.",
+        example: "Приклад: λ = 2 м, f = 50 Гц → v = 100 м/с."
+      }
+    };
+
+    // Ініціалізація меню
+    const formulaSelect = document.getElementById("formula");
+    for (const key in formulasDB) {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = formulasDB[key].name + " (" + formulasDB[key].equation + ")";
+      formulaSelect.appendChild(opt);
+    }
+
+    function updateInputs() {
+      const f = formulaSelect.value;
+      const vars = formulasDB[f].variables;
+      let targetHTML = "<label>Знайти:</label><select id='target'>";
+      for (const v in vars) targetHTML += `<option value='${v}'>${v}</option>`;
+      targetHTML += "</select>";
+      document.getElementById("targetRow").innerHTML = targetHTML;
+
+      let html = "";
+      for (const v in vars) {
+        html += `<div class="row"><label>${v}:</label><input id="${v}" type="number" step="any"><span class="unit">${vars[v]}</span></div>`;
+      }
+      document.getElementById("inputs").innerHTML = html;
+    }
+
+    function calculate() {
+      const f = formulaSelect.value;
+      const target = document.getElementById("target").value;
+      let res = "";
+      try {
+        if (f === "ohm") {
+          const U = num("U"), I = num("I"), R = num("R");
+          if (target === "U") res = `U = I·R = ${I*R} В`;
+          else if (target === "I") res = `I = U/R = ${U/R} А`;
+          else if (target === "R") res = `R = U/I = ${U/I} Ом`;
+        }
+        else if (f === "power") {
+          const P = num("P"), U = num("U"), I = num("I");
+          if (target === "P") res = `P = U·I = ${U*I} Вт`;
+          else if (target === "U") res = `U = P/I = ${P/I} В`;
+          else if (target === "I") res = `I = P/U = ${P/U} А`;
+        }
+                else if (f === "kinetic") {
+          const Ek = num("Ek"), m = num("m"), v = num("v");
+          if (target === "Ek") res = `Ek = m·v²/2 = ${0.5*m*v*v} Дж`;
+          else if (target === "m") res = `m = 2Ek/v² = ${(2*Ek)/(v*v)} кг`;
+          else if (target === "v") res = `v = sqrt(2Ek/m) = ${Math.sqrt((2*Ek)/m)} м/с`;
+        }
+        else if (f === "potential") {
+          const Ep = num("Ep"), m = num("m"), g = num("g"), h = num("h");
+          if (target === "Ep") res = `Ep = m·g·h = ${m*g*h} Дж`;
+          else if (target === "m") res = `m = Ep/(g·h) = ${Ep/(g*h)} кг`;
+          else if (target === "h") res = `h = Ep/(m·g) = ${Ep/(m*g)} м`;
+        }
+        else if (f === "coulomb") {
+          const F = num("F"), k = num("k"), q1 = num("q1"), q2 = num("q2"), r = num("r");
+          if (target === "F") res = `F = k·q1·q2/r² = ${k*q1*q2/(r*r)} Н`;
+          else if (target === "q1") res = `q1 = F·r²/(k·q2) = ${(F*r*r)/(k*q2)} Кл`;
+          else if (target === "q2") res = `q2 = F·r²/(k·q1) = ${(F*r*r)/(k*q1)} Кл`;
+          else if (target === "r") res = `r = sqrt(k·q1·q2/F) = ${Math.sqrt(k*q1*q2/F)} м`;
+        }
+        else if (f === "wave") {
+          const v = num("v"), lambda = num("λ"), f0 = num("f");
+          if (target === "v") res = `v = λ·f = ${lambda*f0} м/с`;
+          else if (target === "λ") res = `λ = v/f = ${v/f0} м`;
+          else if (target === "f") res = `f = v/λ = ${v/lambda} Гц`;
+        }
+
+        document.getElementById("result").innerHTML = res;
+        document.getElementById("result").classList.add("show");
+      } catch (e) {
+        document.getElementById("result").innerHTML = "Помилка: " + e.message;
+      }
+    }
+
+    function num(id) {
+      const v = document.getElementById(id)?.value;
+      if (v === "" || v === undefined) return NaN;
+      return parseFloat(v);
+    }
+
+    function showExplanation() {
+      const f = formulaSelect.value;
+      const expl = formulasDB[f].explanation + "\n\n" + formulasDB[f].example;
+      document.getElementById("explanation").innerText = expl;
+      document.getElementById("explanation").classList.add("show");
+    }
+
+    // Ініціалізація при завантаженні
+    updateInputs()
+    document.getElementById("result").innerHTML = "";
+document.getElementById("explanation").innerHTML = "";
+document.getElementById("result").classList.remove("show");
+document.getElementById("explanation").classList.remove("show");
+function updateInputs() {
+  const f = formulaSelect.value;
+  const vars = formulasDB[f].variables;
+
+  // Очистити старі результати
+  document.getElementById("result").innerHTML = "";
+  document.getElementById("explanation").innerHTML = "";
+  document.getElementById("result").classList.remove("show");
+  document.getElementById("explanation").classList.remove("show");
+
+  // Генерація селектора "Знайти"
+  let targetHTML = "<label>Знайти:</label><select id='target'>";
+  for (const v in vars) targetHTML += `<option value='${v}'>${v}</option>`;
+  targetHTML += "</select>";
+  document.getElementById("targetRow").innerHTML = targetHTML;
+
+  // Генерація полів вводу
+  let html = "";
+  for (const v in vars) {
+    html += `<div class="row"><label>${v}:</label><input id="${v}" type="number" step="any"><span class="unit">${vars[v]}</span></div>`;
+  }
+  document.getElementById("inputs").innerHTML = html;
+}
+  </script>
+</body>
+</html>

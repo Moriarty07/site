@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>📐 Геометрія — 2D та 3D фігури</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #fffde7, #fff9c4);
+      text-align: center;
+      padding: 36px;
+    }
+    h2 { color: #f9a825; text-shadow: 1px 1px 2px #aaa; }
+    .box {
+      background: white; padding: 16px; border-radius: 12px;
+      display: inline-block; min-width: 380px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); text-align: left;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    label { font-weight: 600; color: #795548; }
+    select, input {
+      padding: 8px; border-radius: 6px; border: 1px solid #ccc; width: 150px; text-align: center;
+    }
+    button {
+      margin: 8px 6px 0 0; padding: 10px 20px; border: none; border-radius: 8px;
+      background: linear-gradient(135deg, #f9a825, #fdd835); color: #3e2723; font-weight: bold; cursor: pointer; transition: 0.3s;
+    }
+    button:hover { transform: scale(1.05); box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+    .secondary { background: linear-gradient(135deg, #8d6e63, #a1887f); color: white; }
+    .danger { background: linear-gradient(135deg, #c62828, #e53935); color: white; }
+    #result, #explanation {
+      margin-top: 12px; font-weight: bold; white-space: pre-line; opacity: 0; transition: opacity 0.6s ease-in-out;
+    }
+    #result.show, #explanation.show { opacity: 1; }
+    .charts {
+      display: flex; justify-content: center; gap: 20px; margin-top: 20px;
+    }
+    canvas {
+      background: white; border: 2px solid #f9a825; border-radius: 8px;
+    }
+    .hint { font-size: 12px; color: #795548; margin-top: 8px; }
+    .params { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .param { display: flex; gap: 6px; align-items: center; }
+  </style>
+</head>
+<body>
+  <h2>📐 Геометрія — площі, периметри, об’єми та площі поверхні</h2>
+
+  <div class="box">
+    <div class="controls">
+      <label>Режим:
+        <select id="mode">
+          <option value="2d">2D (площа та периметр)</option>
+          <option value="3d">3D (об’єм та площа поверхні)</option>
+        </select>
+      </label>
+      <label>Фігура:
+        <select id="shape"></select>
+      </label>
+      <div class="param"><label>Сітка: <input type="checkbox" id="grid" checked></label></div>
+      <div class="param"><label>Мітки: <input type="checkbox" id="labels" checked></label></div>
+    </div>
+
+    <div id="inputs" class="params"></div>
+
+    <div class="controls">
+      <button onclick="compute()">Обчислити</button>
+      <button class="secondary" onclick="toggleExplanation()">📘 Пояснення</button>
+      <button class="danger" onclick="resetView()">Скинути</button>
+      <button class="secondary" onclick="plotComparison()">Порівняння (графік)</button>
+    </div>
+
+    <div id="result"></div>
+    <div id="explanation"></div>
+    <div class="hint">Порада: змінюй параметри фігури — схема і результати оновлюються миттєво після «Обчислити».</div>
+  </div>
+
+  <div class="charts">
+    <canvas id="diagram" width="640" height="420"></canvas>
+    <canvas id="chart" width="360" height="420"></canvas>
+  </div>
+
+  <script>
+    // --------- Конфігурація фігур ---------
+    const shapes2D = {
+      square: { name: "Квадрат", params: [{k:"a", label:"Сторона a"}] },
+      rectangle: { name: "Прямокутник", params: [{k:"a", label:"Сторона a"}, {k:"b", label:"Сторона b"}] },
+      circle: { name: "Коло", params: [{k:"r", label:"Радіус r"}] },
+      triangle: { name: "Трикутник (за основою і висотою)", params: [{k:"b", label:"Основа b"}, {k:"h", label:"Висота h"}] },
+      trapezoid: { name: "Трапеція", params: [{k:"a", label:"Основа a"}, {k:"b", label:"Основа b"}, {k:"h", label:"Висота h"}] },
+      regPolygon: { name: "Правильний n-кутник", params: [{k:"n", label:"Кількість сторін n"}, {k:"s", label:"Довжина сторони s"}] }
+    };
+
+    const shapes3D = {
+      cube: { name: "Куб", params: [{k:"a", label:"Ребро a"}] },
+      cuboid: { name: "Прямокутний паралелепіпед", params: [{k:"a", label:"Довжина a"}, {k:"b", label:"Ширина b"}, {k:"c", label:"Висота c"}] },
+      sphere: { name: "Сфера", params: [{k:"r", label:"Радіус r"}] },
+      cylinder: { name: "Циліндр", params: [{k:"r", label:"Радіус r"}, {k:"h", label:"Висота h"}] },
+      cone: { name: "Конус", params: [{k:"r", label:"Радіус r"}, {k:"h", label:"Висота h"}] },
+      squarePyramid: { name: "Піраміда (квадратна основа)", params: [{k:"a", label:"Сторона основи a"}, {k:"h", label:"Висота h"}] }
+    };
+
+    const modeSelect = document.getElementById('mode');
+    const shapeSelect = document.getElementById('shape');
+    const inputsDiv = document.getElementById('inputs');
+    const resultDiv = document.getElementById('result');
+    const explanationDiv = document.getElementById('explanation');
+    const canvas = document.getElementById('diagram');
+    const ctx = canvas.getContext('2d');
+    let chart;
+
+    let lastMode = '2d', lastShapeKey = null, lastParams = {}, lastResults = {};
+
+    // --------- Ініціалізація ---------
+    function populateShapes() {
+      const dict = modeSelect.value === '2d' ? shapes2D : shapes3D;
+      shapeSelect.innerHTML = '';
+      for (const key in dict) {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = dict[key].name;
+        shapeSelect.appendChild(opt);
+      }
+      shapeSelect.value = Object.keys(dict)[0];
+      buildInputs();
+    }
+
+    function buildInputs() {
+      inputsDiv.innerHTML = '';
+      const dict = modeSelect.value === '2d' ? shapes2D : shapes3D;
+      const shape = dict[shapeSelect.value];
+      shape.params.forEach(p => {
+        const wrap = document.createElement('div');
+        wrap.className = 'param';
+        wrap.innerHTML = `<label>${p.label}: </label><input type="number" step="any" id="param_${p.k}" value="${defaultValue(p.k)}">`;
+        inputsDiv.appendChild(wrap);
+      });
+    }
+
+    function defaultValue(k) {
+      switch(k){
+        case 'a': return 6;
+        case 'b': return 4;
+        case 'c': return 5;
+        case 'r': return 3;
+        case 'h': return 4;
+        case 'n': return 6;
+        case 's': return 3;
+        default: return 1;
+      }
+    }
+
+    modeSelect.addEventListener('change', populateShapes);
+    shapeSelect.addEventListener('change', buildInputs);
+    document.getElementById('grid').addEventListener('change', () => redrawDiagram());
+    document.getElementById('labels').addEventListener('change', () => redrawDiagram());
+
+    // --------- Обчислення ---------
+    function compute() {
+      const mode = modeSelect.value;
+      const params = readParams();
+      let text = "";
+      let results = {};
+
+      if (mode === '2d') {
+        results = compute2D(shapeSelect.value, params);
+        text += `Фігура: ${shapes2D[shapeSelect.value].name}\n`;
+        text += `Площа A = ${fmt(results.area)}\n`;
+        text += `Периметр P = ${fmt(results.perimeter)}\n`;
+        if (results.extra) text += results.extra.join('\n');
+      } else {
+        results = compute3D(shapeSelect.value, params);
+        text += `Фігура: ${shapes3D[shapeSelect.value].name}\n`;
+        text += `Об’єм V = ${fmt(results.volume)}\n`;
+        text += `Площа поверхні S = ${fmt(results.surface)}\n`;
+        if (results.extra) text += results.extra.join('\n');
+      }
+
+      resultDiv.innerText = text;
+      resultDiv.classList.add('show');
+
+      lastMode = mode; lastShapeKey = shapeSelect.value; lastParams = params; lastResults = results;
+      redrawDiagram();
+    }
+
+    function readParams() {
+      const dict = modeSelect.value === '2d' ? shapes2D : shapes3D;
+      const shape = dict[shapeSelect.value];
+      const p = {};
+      shape.params.forEach(pp => {
+        const val = parseFloat(document.getElementById('param_'+pp.k).value);
+        p[pp.k] = isFinite(val) ? val : 0;
+      });
+      return p;
+    }
+
+    // --------- Формули 2D ---------
+    function compute2D(key, p) {
+      switch(key) {
+        case 'square': {
+          const A = p.a*p.a; const P = 4*p.a;
+          return { area:A, perimeter:P };
+        }
+        case 'rectangle': {
+          const A = p.a*p.b; const P = 2*(p.a+p.b);
+          return { area:A, perimeter:P };
+        }
+        case 'circle': {
+          const A = Math.PI*p.r*p.r; const P = 2*Math.PI*p.r;
+          return { area:A, perimeter:P, extra:[`Довжина кола C = ${fmt(P)}`] };
+        }
+        case 'triangle': {
+          const A = 0.5*p.b*p.h;
+          return { area:A, perimeter: "— (потрібні сторони)", extra:[`За заданими: A = ½·b·h`] };
+        }
+        case 'trapezoid': {
+          const A = 0.5*(p.a+p.b)*p.h;
+          return { area:A, perimeter: "— (потрібні бокові)", extra:[`За заданими: A = ½·(a+b)·h`] };
+        }
+        case 'regPolygon': {
+          const A = (p.n*p.s*p.s)/(4*Math.tan(Math.PI/p.n));
+          const P = p.n*p.s;
+          return { area:A, perimeter:P, extra:[`Формула: A = n·s²/(4·tan(π/n))`, `Радіус вписаного r_in = s/(2·tan(π/n))`] };
+        }
+      }
+    }
+
+    // --------- Формули 3D ---------
+    function compute3D(key, p) {
+      switch(key) {
+        case 'cube': {
+          const V = p.a**3; const S = 6*p.a*p.a;
+          return { volume:V, surface:S };
+        }
+        case 'cuboid': {
+          const V = p.a*p.b*p.c; const S = 2*(p.a*p.b + p.a*p.c + p.b*p.c);
+          return { volume:V, surface:S };
+        }
+        case 'sphere': {
+          const V = (4/3)*Math.PI*p.r**3; const S = 4*Math.PI*p.r**2;
+          return { volume:V, surface:S };
+        }
+        case 'cylinder': {
+          const V = Math.PI*p.r**2*p.h; const S = 2*Math.PI*p.r*(p.r+p.h);
+          return { volume:V, surface:S };
+        }
+        case 'cone': {
+          const V = (1/3)*Math.PI*p.r**2*p.h;
+          const l = Math.sqrt(p.r*p.r + p.h*p.h);
+          const S = Math.PI*p.r*(p.r + l);
+          return { volume:V, surface:S, extra:[`Похила висота l = √(r²+h²) = ${fmt(l)}`] };
+        }
+        case 'squarePyramid': {
+          const V = (1/3)*p.a*p.a*p.h;
+          const l = Math.sqrt((p.a/2)**2 + p.h**2);
+          const S = p.a*p.a + 2*p.a*l;
+          return { volume:V, surface:S, extra:[`Похила ребра b = √((a/2)² + h²) = ${fmt(l)}`] };
+        }
+      }
+    }
+
+    // --------- Малювання ---------
+    function redrawDiagram() {
+      clearCanvas();
+      if (document.getElementById('grid').checked) drawGrid();
+      if (document.getElementById('labels').checked) drawAxesLabels();
+
+      const mode = lastMode, key = lastShapeKey || (mode==='2d'?Object.keys(shapes2D)[0]:Object.keys(shapes3D)[0]);
+      const p = lastParams;
+      if (!p || Object.keys(p).length === 0) return;
+
+      if (mode === '2d') draw2DShape(key, p);
+      else draw3DShape(key, p);
+    }
+
+    function clearCanvas() { ctx.clearRect(0,0,canvas.width,canvas.height); }
+
+    function drawGrid() {
+      ctx.save();
+      ctx.strokeStyle = '#eee';
+      for (let x=20; x<canvas.width; x+=20) {
+        ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke();
+      }
+      for (let y=20; y<canvas.height; y+=20) {
+        ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawAxesLabels() {
+      ctx.save();
+      ctx.fillStyle = '#795548';
+      ctx.font = '12px Segoe UI';
+      ctx.fillText('0', 10, canvas.height-10);
+      ctx.fillText('X', canvas.width-20, canvas.height-10);
+      ctx.fillText('Y', 10, 20);
+      ctx.restore();
+    }
+
+    // Просте масштабування
+    function scaleVal(val) { return val * 20; } // 1 од. = 20 px
+
+    function draw2DShape(key, p) {
+      ctx.save();
+      ctx.translate(60, canvas.height-60); // зсув нижнього лівого кута
+      ctx.scale(1, -1); // вісь Y вгору
+
+      ctx.lineWidth = 2; ctx.strokeStyle = '#f57f17'; ctx.fillStyle = 'rgba(249,168,37,0.15)';
+
+      if (key === 'square') {
+        const a = scaleVal(p.a);
+        ctx.beginPath(); ctx.rect(0,0,a,a); ctx.fill(); ctx.stroke();
+        annotate('a', a/2, -16);
+      }
+      else if (key === 'rectangle') {
+        const a = scaleVal(p.a), b = scaleVal(p.b);
+        ctx.beginPath(); ctx.rect(0,0,a,b); ctx.fill(); ctx.stroke();
+        annotate('a', a/2, -16); annotate('b', -16, b/2, true);
+      }
+      else if (key === 'circle') {
+        const r = scaleVal(p.r);
+        ctx.beginPath(); ctx.arc(0,0,r,0,2*Math.PI); ctx.fill(); ctx.stroke();
+        line(0,0,r,0); annotate('r', r/2, -16);
+      }
+      else if (key === 'triangle') {
+        const b = scaleVal(p.b), h = scaleVal(p.h);
+        ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(b,0); ctx.lineTo(b/2,h); ctx.closePath(); ctx.fill(); ctx.stroke();
+        annotate('b', b/2, -16); line(b/2,0,b/2,h); annotate('h', b/2+10, h/2, true);
+      }
+      else if (key === 'trapezoid') {
+        const a = scaleVal(p.a), b = scaleVal(p.b), h = scaleVal(p.h);
+        const offset = Math.abs(a-b)/2;
+        const leftTop = Math.min(a,b)===a ? offset : 0;
+        const rightTop = Math.min(a,b)===a ? a+offset : b;
+        ctx.beginPath();
+        ctx.moveTo(0,0); ctx.lineTo(Math.max(a,b),0);
+        ctx.lineTo(rightTop,h); ctx.lineTo(leftTop,h); ctx.closePath(); ctx.fill(); ctx.stroke();
+        annotate('a', Math.max(a,b)/2, -16); line(leftTop,h, leftTop,0); annotate('h', leftTop-20, h/2, true);
+      }
+      else if (key === 'regPolygon') {
+        const n = Math.max(3, Math.round(p.n)), s = scaleVal(p.s);
+        const R = s/(2*Math.sin(Math.PI/n)); // у px
+        const cx=R+10, cy=R+10;
+        ctx.translate(cx,cy);
+        ctx.beginPath();
+        for (let i=0;i<n;i++){
+          const ang = 2*Math.PI*i/n - Math.PI/2;
+          const x = R*Math.cos(ang), y = R*Math.sin(ang);
+          if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        annotate('s', 0, -R-16);
+      }
+
+      ctx.restore();
+
+      function annotate(text, x, y, vertical=false){
+        ctx.save(); ctx.scale(1,-1); ctx.fillStyle='#6d4c41'; ctx.font='12px Segoe UI';
+        if (vertical) ctx.fillText(text, x, canvas.height - (y+60));
+        else ctx.fillText(text, 60 + x, canvas.height - (y+60));
+        ctx.restore();
+      }
+      function line(x1,y1,x2,y2){
+        ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+      }
+    }
+
+    function draw3DShape(key, p) {
+      ctx.save();
+      ctx.translate(120, canvas.height-220);
+      ctx.lineWidth = 2; ctx.strokeStyle = '#f57f17'; ctx.fillStyle = 'rgba(249,168,37,0.12)';
+
+      // Спрощені ізометричні ескізи
+      if (key === 'cube' || key === 'cuboid') {
+        const ax = scaleVal(p.a || 4), by = scaleVal(p.b || p.a || 4), cz = scaleVal(p.c || p.a || 4);
+        const dx = 0.6*ax, dy = 0.4*by;
+        // нижній прямокутник
+        rect(0,0,ax,by,true);
+        // верхній прямокутник з зсувом
+        rect(dx,dy,ax,by,true);
+        // ребра
+        edge(0,0, dx,dy); edge(ax,0, ax+dx,dy); edge(0,by, dx,by+dy); edge(ax,by, ax+dx,by+dy);
+        annotate(key==='cube'?'a':'a,b,c', ax/2, -20);
+      }
+      else if (key === 'sphere') {
+        const r = scaleVal(p.r);
+        circle(0,0,r); ellipse(0,0,r, r*0.5); annotate('r', r/2, -20);
+      }
+      else if (key === 'cylinder') {
+        const r = scaleVal(p.r), h = scaleVal(p.h), k = 0.5;
+        ellipse(0,0,r,r*k); ellipse(0,h,r,r*k);
+        side(0,-r*k, 0,h-r*k); side(0,r*k, 0,h+r*k);
+        annotate('r,h', r, -20);
+      }
+      else if (key === 'cone') {
+        const r = scaleVal(p.r), h = scaleVal(p.h), k = 0.5;
+        ellipse(0,0,r,r*k);
+        side(0,-r*k, 0,h); side(0,r*k, 0,h);
+        annotate('r,h', r, -20);
+      }
+      else if (key === 'squarePyramid') {
+        const a = scaleVal(p.a), h = scaleVal(p.h);
+        rect(-a/2,-a/2,a,a,false);
+        tri(0,0, -a/2,-a/2, 0,h);
+        tri(0,0, a/2,-a/2, 0,h);
+        tri(0,0, -a/2,a/2, 0,h);
+        tri(0,0, a/2,a/2, 0,h);
+        annotate('a,h', a/2, -20);
+      }
+
+      ctx.restore();
+
+      function rect(x,y,w,h,front){
+        ctx.beginPath(); ctx.rect(x,y,w,h);
+        front ? ctx.fill() : ctx.stroke();
+        ctx.stroke();
+      }
+      function circle(x,y,r){
+        ctx.beginPath(); ctx.arc(x,y,r,0,2*Math.PI); ctx.fill(); ctx.stroke();
+      }
+      function ellipse(x,y,rx,ry){
+        ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,2*Math.PI); ctx.stroke();
+      }
+      function side(x1,y1,x2,y2){ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+      function tri(x1,y1,x2,y2,x3,y3){ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.lineTo(x3,y3); ctx.closePath(); ctx.stroke(); }
+      function annotate(text, x, y){
+        ctx.save(); ctx.fillStyle='#6d4c41'; ctx.font='12px Segoe UI';
+        ctx.fillText(text, x, y);
+        ctx.restore();
+      }
+    }
+
+    // --------- Пояснення ---------
+    function toggleExplanation() {
+      if (explanationDiv.classList.contains('show')) {
+        explanationDiv.classList.remove('show');
+        explanationDiv.innerText = "";
+        return;
+      }
+      const mode = modeSelect.value;
+      const baseText =
+        "📘 Як користуватися:\n" +
+        "• Обери режим (2D або 3D) та фігуру.\n" +
+        "• Введи параметри (сторони, радіус, висоту тощо).\n" +
+        "• Натисни «Обчислити» — побачиш формули та результати, схема оновиться.\n" +
+        "• «Порівняння (графік)» побудує стовпчики для значень.\n\n";
+      const text2D =
+        "📐 2D формули:\n" +
+        "• Квадрат: A = a², P = 4a\n" +
+        "• Прямокутник: A = a·b, P = 2(a+b)\n" +
+        "• Коло: A = πr², C = 2πr\n" +
+        "• Трикутник: A = ½·b·h\n" +
+        "• Трапеція: A = ½·(a+b)·h\n" +
+        "• Правильний n-кутник: A = n·s²/(4·tan(π/n)), P = n·s\n\n";
+      const text3D =
+        "📦 3D формули:\n" +
+        "• Куб: V = a³, S = 6a²\n" +
+        "• Паралелепіпед: V = a·b·c, S = 2(ab+ac+bc)\n" +
+        "• Сфера: V = 4/3·πr³, S = 4πr²\n" +
+        "• Циліндр: V = πr²h, S = 2πr(r+h)\n" +
+        "• Конус: V = 1/3·πr²h, S = πr(r+l), l = √(r²+h²)\n" +
+        "• Піраміда (кв. основа): V = 1/3·a²h, S = a² + 2a·l\n\n" +
+        "📊 Про графік порівняння:\n" +
+        "• У 2D показує площу A та периметр P як стовпчики.\n" +
+        "• У 3D показує об’єм V та площу поверхні S.\n";
+      const text = baseText + (mode === '2d' ? text2D : text3D);
+      explanationDiv.innerText = text;
+      explanationDiv.classList.add('show');
+    }
+
+    // --------- Графік порівняння ---------
+    function plotComparison() {
+      const mode = lastMode;
+      const dataLabels = mode === '2d' ? ['Площа A', 'Периметр P'] : ['Об’єм V', 'Площа поверхні S'];
+      const values = mode === '2d'
+        ? [numOrZero(lastResults.area), numVal(lastResults.perimeter)]
+        : [numOrZero(lastResults.volume), numOrZero(lastResults.surface)];
+
+      const ctxChart = document.getElementById('chart').getContext('2d');
+      if (chart) chart.destroy();
+      chart = new Chart(ctxChart, {
+        type: 'bar',
+        data: {
+          labels: dataLabels,
+          datasets: [{
+            label: mode === '2d' ? 'Порівняння площі та периметра' : 'Порівняння об’єму та площі поверхні',
+            data: values,
+            backgroundColor: ['#f9a825','#8d6e63']
+          }]
+        },
+        options: {
+          responsive: false,
+          plugins: { legend: { position: 'top' } },
+          scales: {
+            y: { title: { display: true, text: 'Значення (умовні одиниці)' }, beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function numOrZero(x){ return (typeof x === 'number' && isFinite(x)) ? x : 0; }
+    function numVal(x){
+      if (typeof x === 'number') return x;
+      // якщо периметр недоступний (наприклад, трикутник з b,h), ставимо 0
+      return 0;
+    }
+    function fmt(x){
+      if (typeof x !== 'number' || !isFinite(x)) return String(x);
+      const ax = Math.abs(x);
+      return (ax !== 0 && (ax < 1e-3 || ax > 1e6)) ? x.toExponential(6) : x.toFixed(4);
+    }
+
+    // --------- Скидання ---------
+    function resetView() {
+      modeSelect.value = '2d';
+      populateShapes();
+      resultDiv.innerText = ""; explanationDiv.innerText = "";
+      resultDiv.classList.remove('show'); explanationDiv.classList.remove('show');
+      chart && chart.destroy();
+      lastResults = {};
+      clearCanvas(); drawGrid(); drawAxesLabels();
+    }
+
+    // --------- Старт ---------
+    populateShapes();
+    resetView();
+  </script>
+</body>
+</html>
